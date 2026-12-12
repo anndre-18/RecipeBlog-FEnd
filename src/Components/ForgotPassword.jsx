@@ -16,18 +16,17 @@ const ForgotPassword = () => {
     setError("");
     setLoading(true);
 
-    const emailValue = email.trim().toLowerCase();
-
     try {
-      await api.post("/api/auth/forgot-password/send-otp", {
-        email: emailValue,
+      const res = await api.post("/api/auth/forgot-password", {
+        email: email.trim().toLowerCase(),
       });
 
-      navigate("/verify-otp", {
-        state: { purpose: "reset", email: emailValue },
+      // Backend returns resetToken directly — navigate straight to reset page
+      navigate("/reset-password", {
+        state: { resetToken: res.data.resetToken, email: email.trim().toLowerCase() },
       });
     } catch (err) {
-      setError(err.response?.data?.message || "Failed to send OTP.");
+      setError(err.response?.data?.message || "Failed to process request.");
     } finally {
       setLoading(false);
     }
@@ -36,12 +35,8 @@ const ForgotPassword = () => {
   return (
     <AuthLayout
       title="Forgot Password"
-      subtitle="We'll send a verification code to your email"
-      footer={
-        <AuthLink to="/login">
-          Back to login
-        </AuthLink>
-      }
+      subtitle="Enter your email to reset your password"
+      footer={<AuthLink to="/login">Back to login</AuthLink>}
     >
       <form onSubmit={handleSubmit} className="step-form">
         <div className="input-with-icon">
@@ -57,12 +52,9 @@ const ForgotPassword = () => {
 
         <button type="submit" disabled={loading} className="primary-btn">
           {loading ? (
-            <>
-              <span className="spinner" aria-hidden="true" />
-              Sending OTP...
-            </>
+            <><span className="spinner" aria-hidden="true" /> Processing...</>
           ) : (
-            "Send OTP"
+            "Continue"
           )}
         </button>
       </form>

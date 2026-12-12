@@ -14,7 +14,7 @@ const Register = () => {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
-  const { isAuthenticated, loading: authLoading } = useAuth();
+  const { login, isAuthenticated, loading: authLoading } = useAuth();
 
   if (!authLoading && isAuthenticated) {
     return <Navigate to="/" replace />;
@@ -25,25 +25,16 @@ const Register = () => {
     setError("");
     setLoading(true);
 
-    const emailValue = email.trim().toLowerCase();
-
     try {
-      await api.post("/api/auth/register/send-otp", {
+      const res = await api.post("/api/auth/register", {
         name: name.trim(),
-        email: emailValue,
+        email: email.trim().toLowerCase(),
         password,
         confirmPassword,
       });
 
-      navigate("/verify-otp", {
-        state: {
-          purpose: "register",
-          email: emailValue,
-          name: name.trim(),
-          password,
-          confirmPassword,
-        },
-      });
+      login(res.data.token, res.data.user);
+      navigate("/");
     } catch (err) {
       setError(err.response?.data?.message || "Registration failed.");
     } finally {
@@ -55,11 +46,7 @@ const Register = () => {
     <AuthLayout
       title="Create Your Account"
       subtitle="Join the recipe community today"
-      footer={
-        <AuthLink to="/login">
-          Already have an account? Login
-        </AuthLink>
-      }
+      footer={<AuthLink to="/login">Already have an account? Login</AuthLink>}
     >
       <form onSubmit={handleSubmit} className="step-form">
         <div className="input-with-icon">
@@ -112,12 +99,9 @@ const Register = () => {
 
         <button type="submit" disabled={loading} className="primary-btn">
           {loading ? (
-            <>
-              <span className="spinner" aria-hidden="true" />
-              Sending OTP...
-            </>
+            <><span className="spinner" aria-hidden="true" /> Creating account...</>
           ) : (
-            "Continue"
+            "Create Account"
           )}
         </button>
       </form>

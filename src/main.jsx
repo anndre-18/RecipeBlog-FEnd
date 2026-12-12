@@ -9,7 +9,6 @@ import AddRecipe from "./Components/AddRecipe.jsx";
 import EditRecipe from "./Components/EditRecipe.jsx";
 import Home from "./Components/Home.jsx";
 import Login from "./Components/Login.jsx";
-import VerifyOtp from "./Components/VerifyOtp.jsx";
 import ForgotPassword from "./Components/ForgotPassword.jsx";
 import ResetPassword from "./Components/ResetPassword.jsx";
 import Favorites from "./Components/Favorites.jsx";
@@ -23,7 +22,6 @@ createRoot(document.getElementById("root")).render(
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
-          <Route path="/verify-otp" element={<VerifyOtp />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />
 

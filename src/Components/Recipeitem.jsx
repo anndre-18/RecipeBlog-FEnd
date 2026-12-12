@@ -3,13 +3,22 @@ import { useNavigate } from "react-router";
 import { IoMdHeartEmpty, IoMdHeart } from "react-icons/io";
 import { BsThreeDotsVertical } from "react-icons/bs";
 import { MdEdit, MdDelete } from "react-icons/md";
+import { LuClock3 } from "react-icons/lu";
+import { PiChefHat } from "react-icons/pi";
 import RecipeDetails from "./RecipeDetails";
 import ConfirmDialog from "./ConfirmDialog";
 import api from "../utils/api";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
+import { formatCookingTime } from "../utils/cookingTime";
 import "./Recipeitem.css";
 import recipeImage from "./image.png";
+
+/** Returns true if recipe was created within the last 7 days */
+const isNew = (createdAt) => {
+  if (!createdAt) return false;
+  return Date.now() - new Date(createdAt).getTime() < 7 * 24 * 60 * 60 * 1000;
+};
 
 const Recipeitem = ({ data, onRecipeDeleted }) => {
   const navigate = useNavigate();
@@ -19,38 +28,12 @@ const Recipeitem = ({ data, onRecipeDeleted }) => {
   const [likedItems, setLikedItems] = useState({});
   const [selectedRecipe, setSelectedRecipe] = useState(null);
   const [openMenuId, setOpenMenuId] = useState(null);
-
-  // Remove-from-favorites confirmation
   const [removeConfirm, setRemoveConfirm] = useState({ open: false, item: null });
-
-  // Delete recipe confirmation
   const [deleteConfirm, setDeleteConfirm] = useState({ open: false, recipeId: null });
 
   const menuRef = useRef(null);
 
-  const applyAutoZoomForRatio = (event) => {
-    const image = event.currentTarget;
-    const ratio = image.naturalWidth / image.naturalHeight;
-    const fitScale = ratio < 4 / 3 ? 1.18 : 1;
-    image.style.setProperty("--fit-scale", String(fitScale));
-  };
-
-  const formatCreatedTime = (value) => {
-    if (!value) return "Just now";
-    const created = new Date(value);
-    if (Number.isNaN(created.getTime())) return "Just now";
-    const now = new Date();
-    const diffMs = now - created;
-    const minute = 60 * 1000;
-    const hour = 60 * minute;
-    const day = 24 * hour;
-    if (diffMs < hour) return `${Math.max(1, Math.floor(diffMs / minute))} min ago`;
-    if (diffMs < day) return `${Math.floor(diffMs / hour)} hr ago`;
-    if (diffMs < 7 * day) return `${Math.floor(diffMs / day)} day ago`;
-    return created.toLocaleDateString();
-  };
-
-  // Close dropdown when clicking outside
+  // ── Close dropdown on outside click ───────────────────────────────
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (menuRef.current && !menuRef.current.contains(e.target)) {
@@ -61,7 +44,7 @@ const Recipeitem = ({ data, onRecipeDeleted }) => {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [openMenuId]);
 
-  // Load favorite IDs from DB
+  // ── Load liked IDs ─────────────────────────────────────────────────
   useEffect(() => {
     if (!isAuthenticated) return;
     const fetchFavoriteIds = async () => {
@@ -77,34 +60,24 @@ const Recipeitem = ({ data, onRecipeDeleted }) => {
     fetchFavoriteIds();
   }, [isAuthenticated]);
 
+  // ── Favorite toggle ────────────────────────────────────────────────
   const handleLikeClick = async (item, e) => {
     e.stopPropagation();
-    if (!isAuthenticated) {
-      toast.info("Please login to save favorites.");
-      return;
-    }
+    if (!isAuthenticated) { toast.info("Please login to save favorites."); return; }
 
-    const isLiked = likedItems[item._id];
-
-    // If already liked and trying to remove — show confirmation
-    if (isLiked) {
+    if (likedItems[item._id]) {
       setRemoveConfirm({ open: true, item });
       return;
     }
 
-    // Otherwise add to favorites immediately
     setLikedItems((prev) => ({ ...prev, [item._id]: true }));
     try {
       const response = await api.post("/api/favorites/toggle", { recipeId: item._id });
       const updatedFavorites = response.data.favorites;
-      const storedUser = JSON.parse(localStorage.getItem("user") || "{}");
-      updateUser({ ...storedUser, favorites: updatedFavorites });
-      window.dispatchEvent(
-        new CustomEvent("favoritesUpdated", { detail: { favorites: updatedFavorites } })
-      );
+      updateUser({ ...JSON.parse(localStorage.getItem("user") || "{}"), favorites: updatedFavorites });
+      window.dispatchEvent(new CustomEvent("favoritesUpdated", { detail: { favorites: updatedFavorites } }));
       toast.success("Added to favorites");
-    } catch (error) {
-      console.error("Failed to toggle favorite:", error);
+    } catch {
       setLikedItems((prev) => ({ ...prev, [item._id]: false }));
       toast.error("Failed to update favorites");
     }
@@ -114,23 +87,19 @@ const Recipeitem = ({ data, onRecipeDeleted }) => {
     const item = removeConfirm.item;
     setRemoveConfirm({ open: false, item: null });
     setLikedItems((prev) => ({ ...prev, [item._id]: false }));
-
     try {
       const response = await api.post("/api/favorites/toggle", { recipeId: item._id });
       const updatedFavorites = response.data.favorites;
-      const storedUser = JSON.parse(localStorage.getItem("user") || "{}");
-      updateUser({ ...storedUser, favorites: updatedFavorites });
-      window.dispatchEvent(
-        new CustomEvent("favoritesUpdated", { detail: { favorites: updatedFavorites } })
-      );
+      updateUser({ ...JSON.parse(localStorage.getItem("user") || "{}"), favorites: updatedFavorites });
+      window.dispatchEvent(new CustomEvent("favoritesUpdated", { detail: { favorites: updatedFavorites } }));
       toast.success("Removed from favorites");
-    } catch (error) {
-      console.error("Failed to remove favorite:", error);
+    } catch {
       setLikedItems((prev) => ({ ...prev, [item._id]: true }));
       toast.error("Failed to update favorites");
     }
   };
 
+  // ── Owner actions ──────────────────────────────────────────────────
   const handleEditRecipe = (e, recipeId) => {
     e.stopPropagation();
     setOpenMenuId(null);
@@ -146,7 +115,6 @@ const Recipeitem = ({ data, onRecipeDeleted }) => {
   const confirmDeleteRecipe = async () => {
     const recipeId = deleteConfirm.recipeId;
     setDeleteConfirm({ open: false, recipeId: null });
-
     try {
       await api.delete(`/api/recipes/${recipeId}`);
       toast.success("Recipe deleted successfully");
@@ -156,81 +124,130 @@ const Recipeitem = ({ data, onRecipeDeleted }) => {
     }
   };
 
+  // ── Helpers ────────────────────────────────────────────────────────
+  const getTimeLabel = (item) => {
+    if (item.cookingTime) return formatCookingTime(item.cookingTime, item.timeRequired);
+    return item.timeRequired || null;
+  };
+
+  const truncate = (text, max = 72) => {
+    if (!text) return "";
+    return text.length > max ? text.slice(0, max).trimEnd() + "…" : text;
+  };
+
+  // ── Render ─────────────────────────────────────────────────────────
   return (
     <>
       <section className="recipe-grid">
         {data.map((item) => {
           const isOwner = user && item.ownerId && item.ownerId === user.id;
+          const liked = !!likedItems[item._id];
+          const timeLabel = getTimeLabel(item);
+          const showNew = isNew(item.createdAt);
+          const description = truncate(item.description);
 
           return (
-            <div
+            <article
               key={item._id}
               className="recipe-card"
               onClick={() => setSelectedRecipe(item)}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => e.key === "Enter" && setSelectedRecipe(item)}
             >
-              <div className="image-card">
+              {/* ── Image ── */}
+              <div className="rc-image-wrap">
                 <img
+                  className="rc-image"
                   src={item.images?.[0] || item.image || recipeImage}
                   alt={item.recipeName || "Recipe"}
-                  onLoad={applyAutoZoomForRatio}
                 />
-                <span className="time-badge">{item.timeRequired || item.time || "25-30 min"}</span>
               </div>
 
-              <div className="name-card">
-                <h3>{item.recipeName || item.title}</h3>
+              {/* ── Body ── */}
+              <div className="rc-body">
 
-                <div className="card-right-actions" onClick={(e) => e.stopPropagation()}>
-                  {/* Heart button */}
-                  <button
-                    className="heart-btn"
-                    onClick={(e) => handleLikeClick(item, e)}
-                    aria-label={likedItems[item._id] ? "Remove from favorites" : "Add to favorites"}
-                  >
-                    {likedItems[item._id] ? (
-                      <IoMdHeart size={22} className="btn" color="red" />
-                    ) : (
-                      <IoMdHeartEmpty size={22} className="btn" />
-                    )}
-                  </button>
+                {/* Row 1 — title + badge + menu */}
+                <div className="rc-title-row">
+                  <h3 className="rc-title">{item.recipeName || item.title}</h3>
 
-                  {/* Three-dots menu — owner only */}
-                  {isOwner && (
-                    <div
-                      className="card-menu-wrap"
-                      ref={openMenuId === item._id ? menuRef : null}
-                    >
-                      <button
-                        className="card-menu-btn"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setOpenMenuId(openMenuId === item._id ? null : item._id);
-                        }}
-                        aria-label="More options"
+                  <div className="rc-title-actions" onClick={(e) => e.stopPropagation()}>
+                    {showNew && <span className="rc-new-badge">New</span>}
+
+                    {/* Three-dots — owner only */}
+                    {isOwner && (
+                      <div
+                        className="rc-menu-wrap"
+                        ref={openMenuId === item._id ? menuRef : null}
                       >
-                        <BsThreeDotsVertical size={17} />
-                      </button>
+                        <button
+                          className="rc-icon-btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setOpenMenuId(openMenuId === item._id ? null : item._id);
+                          }}
+                          aria-label="More options"
+                        >
+                          <BsThreeDotsVertical size={16} />
+                        </button>
 
-                      {openMenuId === item._id && (
-                        <div className="card-dropdown">
-                          <button onClick={(e) => handleEditRecipe(e, item._id)}>
-                            <MdEdit size={15} color="#15803d" /> Edit
-                          </button>
-                          <button
-                            className="delete-opt"
-                            onClick={(e) => handleDeleteClick(e, item._id)}
-                          >
-                            <MdDelete size={15} color="#dc2626" /> Delete
-                          </button>
-                        </div>
-                      )}
-                    </div>
+                        {openMenuId === item._id && (
+                          <div className="rc-dropdown">
+                            <button onClick={(e) => handleEditRecipe(e, item._id)}>
+                              <MdEdit size={14} color="#15803d" /> Edit
+                            </button>
+                            <button
+                              className="rc-delete-opt"
+                              onClick={(e) => handleDeleteClick(e, item._id)}
+                            >
+                              <MdDelete size={14} color="#dc2626" /> Delete
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Row 2 — description */}
+                {description && (
+                  <p className="rc-description">{description}</p>
+                )}
+
+                {/* Row 3 — meta pills */}
+                <div className="rc-pills">
+                  {item.servings && (
+                    <span className="rc-pill">
+                      🍽 {item.servings} serving{item.servings !== 1 ? "s" : ""}
+                    </span>
+                  )}
+                  {timeLabel && (
+                    <span className="rc-pill">
+                      <LuClock3 size={12} /> {timeLabel}
+                    </span>
                   )}
                 </div>
-              </div>
 
-              <p className="created-at">Posted {formatCreatedTime(item.createdAt)}</p>
-            </div>
+                {/* Row 4 — difficulty left, heart right */}
+                <div className="rc-footer">
+                  <span className="rc-difficulty">
+                    <PiChefHat size={14} /> {item.ownerName || "Chef"}
+                  </span>
+
+                  <button
+                    className={`rc-heart-btn ${liked ? "liked" : ""}`}
+                    onClick={(e) => handleLikeClick(item, e)}
+                    aria-label={liked ? "Remove from favorites" : "Add to favorites"}
+                  >
+                    {liked
+                      ? <IoMdHeart size={18} />
+                      : <IoMdHeartEmpty size={18} />
+                    }
+                  </button>
+                </div>
+
+              </div>
+            </article>
           );
         })}
 
@@ -242,7 +259,6 @@ const Recipeitem = ({ data, onRecipeDeleted }) => {
         )}
       </section>
 
-      {/* Remove from favorites confirmation */}
       <ConfirmDialog
         isOpen={removeConfirm.open}
         title="Remove from Favorites?"
@@ -254,7 +270,6 @@ const Recipeitem = ({ data, onRecipeDeleted }) => {
         onCancel={() => setRemoveConfirm({ open: false, item: null })}
       />
 
-      {/* Delete recipe confirmation */}
       <ConfirmDialog
         isOpen={deleteConfirm.open}
         title="Delete Recipe?"
